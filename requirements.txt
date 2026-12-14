@@ -1,1 +1,7 @@
-
+requests
+pandas
+numpy
+scipy
+rapidfuzz
+pydantic
+google-genai
