@@ -1,1 +1,32 @@
+name: Agente Semanal Playdoit
 
+on:
+  schedule:
+    - cron: "0 17 * * 5" # Todos los viernes a las 17:00 UTC (10:00 AM hora de Sinaloa, UTC-7)
+  workflow_dispatch: {}    # Botón para probarlo manualmente cuando quieras
+
+jobs:
+  ejecutar-agente:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Ejecutar flujo completo del agente
+        env:
+          FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SHEETS_WEBHOOK_URL: ${{ secrets.SHEETS_WEBHOOK_URL }}
+          SHEETS_SECRET: ${{ secrets.SHEETS_SECRET }}
+        run: python agente_semanal.py
