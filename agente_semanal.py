@@ -30,12 +30,17 @@ BANKROLL_MXN = float(os.environ.get("BANKROLL_MXN", "2000.0"))
 FRACCION_KELLY = 0.25
 PESO_PINNACLE = 0.75
 EV_MINIMO = 0.03
-TOP_PICKS_SEMANA = 8
+TOP_PICKS_SEMANA = 10  # Subimos de 8 a 10 al analizar 7 competiciones europeas
 UTC_OFFSET_LOCAL = -7  # Hora de Mazatlán / Sinaloa (MST = UTC-7)
 
 LIGAS = [
-    {"nombre": "Premier League", "fd_code": "PL", "odds_key": "soccer_epl"},
-    {"nombre": "LaLiga", "fd_code": "PD", "odds_key": "soccer_spain_la_liga"},
+    {"nombre": "Premier League",   "fd_code": "PL",  "odds_key": "soccer_epl"},
+    {"nombre": "LaLiga",           "fd_code": "PD",  "odds_key": "soccer_spain_la_liga"},
+    {"nombre": "Bundesliga",       "fd_code": "BL1", "odds_key": "soccer_germany_bundesliga"},
+    {"nombre": "Serie A",          "fd_code": "SA",  "odds_key": "soccer_italy_serie_a"},
+    {"nombre": "Ligue 1",          "fd_code": "FL1", "odds_key": "soccer_france_ligue_one"},
+    {"nombre": "Primeira Liga",    "fd_code": "PPL", "odds_key": "soccer_portugal_primeira_liga"},
+    {"nombre": "Champions League", "fd_code": "CL",  "odds_key": "soccer_uefa_champs_league"},
 ]
 
 MODELOS_FREE = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
@@ -104,10 +109,19 @@ def ejecutar_fase1() -> pd.DataFrame:
     ahora = datetime.now(timezone.utc)
     limite = ahora + timedelta(days=7)
 
-    for liga in LIGAS:
-        stats_eq = obtener_estadisticas_equipos(liga["fd_code"])
-        nombres_fd = list(stats_eq.keys())
-        eventos = obtener_momios_jornada(liga["odds_key"])
+for liga in LIGAS:
+        print(f"  -> Consultando {liga['nombre']}...")
+        try:
+            stats_eq = obtener_estadisticas_equipos(liga["fd_code"])
+            if not stats_eq:
+                print(f"     [Aviso] Aún sin historial suficiente en {liga['nombre']}, se omite.")
+                continue
+            nombres_fd = list(stats_eq.keys())
+            eventos = obtener_momios_jornada(liga["odds_key"])
+        except Exception as e:
+            print(f"     [Aviso] {liga['nombre']} sin jornada activa o fuera de temporada ({e}). Continuando...")
+            continue
+        time.sleep(1)
 
         for ev in eventos:
             fecha_p = datetime.fromisoformat(ev["commence_time"].replace("Z", "+00:00"))
