@@ -1,5 +1,6 @@
 import os
 import json
+import html
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -496,7 +497,8 @@ def convertir_hora_local(fecha_utc_str: str) -> str:
     return dt_local.strftime("%d/%m %I:%M %p")
 
 def enviar_telegram_parlay(df_parlay: pd.DataFrame):
-    # Ordenamos por mayor probabilidad para definir el Parlay Base (Top 5) y el Completo (10)
+    import html  # Por si olvidaste ponerlo arriba del archivo
+
     df_ord = df_parlay.sort_values("prob_modelo_%", ascending=False).reset_index(drop=True)
     df_top5 = df_ord.head(min(5, len(df_ord)))
 
@@ -509,35 +511,58 @@ def enviar_telegram_parlay(df_parlay: pd.DataFrame):
     presupuesto = int(round(BANKROLL_MXN * PCT_BANCA_PARLAY))
     stake_base = int(round(presupuesto * 0.70))
     stake_mega = max(10, presupuesto - stake_base)
-
     total_selecciones = int(df_ord["num_picks"].sum())
 
-    lineas = [
-        "🎟️ *PARLAY SEMANAL INTELIGENTE — PLAYDOIT*",
-        f"⚽ Juegos incluidos: *{len(df_ord)}* ({total_selecciones} selecciones totales, máx 3 por juego)\n",
-        "🛡️ *BOLETO 1 — PARLAY BASE (Juegos #1 al #5):*",
-        f"   • Prob. conjunta real: *{prob_top5:.1f}%* | Momio est: *~{momio_top5:.2f}x*",
-        f"   • Monto sugerido (70%): *${stake_base} MXN*\n",
-        f"🚀 *BOLETO 2 — MEGA-PARLAY COMPLETO (Los {len(df_ord)} juegos):*",
-        f"   • Prob. conjunta real: *{prob_all:.2f}%* | Momio est: *~{momio_all:.2f}x*",
-        f"   • Monto sugerido (30%): *${stake_mega} MXN*\n",
-        "📌 _Usa la pestaña 'Crear Apuesta' en Playdoit cuando un juego traiga 2 o 3 resultados:_\n",
-    ]
+    encabezado = (
+        "🎟️ <b>PARLAY SEMANAL INTELIGENTE — PLAYDOIT</b>\n"
+        f"⚽ Juegos incluidos: <b>{len(df_ord)}</b> ({total_selecciones} selecciones totales, máx 3 por juego)\n\n"
+        "🛡️ <b>BOLETO 1 — PARLAY BASE (Juegos #1 al #5):</b>\n"
+        f"   • Prob. conjunta real: <b>{prob_top5:.1f}%</b> | Momio est: <b>~{momio_top5:.2f}x</b>\n"
+        f"   • Monto sugerido (70%): <b>${stake_base} MXN</b>\n\n"
+        f"🚀 <b>BOLETO 2 — MEGA-PARLAY COMPLETO (Los {len(df_ord)} juegos):</b>\n"
+        f"   • Prob. conjunta real: <b>{prob_all:.2f}%</b> | Momio est: <b>~{momio_all:.2f}x</b>\n"
+        f"   • Monto sugerido (30%): <b>${stake_mega} MXN</b>\n\n"
+        "📌 <i>Usa 'Crear Apuesta' en Playdoit cuando un juego traiga 2 o 3 resultados:</i>\n"
+    )
 
+    bloques = [encabezado]
     for i, (_, r) in enumerate(df_ord.iterrows(), start=1):
         etiqueta = "🛡️ [BASE + MEGA]" if i <= 5 else "🚀 [SOLO MEGA]"
-        lineas.append(
-            f"*{i}. {r['partido']}* ({r['liga']}) — {etiqueta}\n"
-            f"🕒 `{convertir_hora_local(r['fecha_utc'])}` | 🔢 *{r['num_picks']} pick(s)*\n"
-            f"🎯 *{r['mercado']}*\n"
-            f"📈 Prob. del juego: *{r['prob_modelo_%']}%* _(Momio est: ~{r['momio_est']:.2f})_\n"
-            f"📝 _{r['razon_ia']}_\n"
+        partido_limpio = html.escape(str(r["partido"]))
+        liga_limpia = html.escape(str(r["liga"]))
+        mercado_limpio = html.escape(str(r["mercado"]))
+        razon_limpia = html.escape(str(r["razon_ia"]))
+
+        bloques.append(
+            f"<b>{i}. {partido_limpio}</b> ({liga_limpia}) — {etiqueta}\n"
+            f"🕒 <code>{convertir_hora_local(r['fecha_utc'])}</code> | 🔢 <b>{r['num_picks']} pick(s)</b>\n"
+            f"🎯 <b>{mercado_limpio}</b>\n"
+            f"📈 Prob. del juego: <b>{r['prob_modelo_%']}%</b> <i>(Momio est: ~{r['momio_est']:.2f})</i>\n"
+            f"📝 <i>{razon_limpia}</i>\n"
         )
 
-    msg = "\n".join(lineas)
+    # Agrupar bloques completos sin partir etiquetas HTML por la mitad (máx 3800 chars por envío)
+    mensajes = []
+    actual = ""
+    for b in bloques:
+        if len(actual) + len(b) + 1 > 3800:
+            mensajes.append(actual)
+            actual = b
+        else:
+            actual = f"{actual}\n{b}" if actual else b
+    if actual:
+        mensajes.append(actual)
+
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-    for parte in [msg[i:i+3900] for i in range(0, len(msg), 3900)]:
-        requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": parte, "parse_mode": "Markdown"}, timeout=15).raise_for_status()
+    for parte in mensajes:
+        resp = requests.post(
+            url,
+            json={"chat_id": TELEGRAM_CHAT_ID, "text": parte, "parse_mode": "HTML"},
+            timeout=15,
+        )
+        if not resp.ok:
+            # Respaldo automático en texto plano si llegara a fallar el formato
+            requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": parte}, timeout=15).raise_for_status()
 
 def registrar_sheets_webhook(df_parlay: pd.DataFrame):
     df_ord = df_parlay.sort_values("prob_modelo_%", ascending=False).reset_index(drop=True)
