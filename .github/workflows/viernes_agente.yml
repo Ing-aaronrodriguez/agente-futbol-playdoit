@@ -2,8 +2,9 @@ name: Agente Semanal Playdoit
 
 on:
   schedule:
-    - cron: "0 17 * * 5" # Todos los viernes a las 17:00 UTC (10:00 AM hora de Sinaloa, UTC-7)
-  workflow_dispatch: {}    # Botón para probarlo manualmente cuando quieras
+    - cron: "0 15 * * 2" # Martes 08:00 AM hora de Sinaloa (previo a Champions League / media semana)
+    - cron: "0 17 * * 5" # Viernes 10:00 AM hora de Sinaloa (jornada de fin de semana en las 6 ligas)
+  workflow_dispatch: {}    # Botón para ejecutarlo manualmente cuando quieras
 
 jobs:
   ejecutar-agente:
@@ -29,4 +30,4 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SHEETS_WEBHOOK_URL: ${{ secrets.SHEETS_WEBHOOK_URL }}
           SHEETS_SECRET: ${{ secrets.SHEETS_SECRET }}
-        run: python agente_semanal.py
+        run: python -u agente_semanal.py
